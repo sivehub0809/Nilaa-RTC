@@ -524,22 +524,63 @@ function ConferenceRoom({ code, userName, isHostProp = false, onLeave }: Confere
     };
   }, []);
 
-  // Mobile-compatible screen sharing handler
+  // Mobile-compatible screen sharing handler (works on desktop + Android Chrome + iOS Safari 17+)
   const handleToggleScreenShare = async () => {
     try {
       if (!isScreenShareEnabled) {
+        if (typeof window !== "undefined" && !window.isSecureContext) {
+          toast.error("Screen sharing requires a secure HTTPS connection.");
+          return;
+        }
         if (
           typeof navigator === "undefined" ||
           !navigator.mediaDevices ||
           typeof navigator.mediaDevices.getDisplayMedia !== "function"
         ) {
-          toast.error("Screen sharing is not supported by your mobile browser. Please use Chrome or Safari.");
+          toast.error(
+            "Screen sharing is not supported by this mobile browser. Please use Chrome on Android or Safari 17+ on iOS."
+          );
           return;
         }
-        await localParticipant.setScreenShareEnabled(true);
-        toast.success("Sharing screen");
+
+        try {
+          // Use mobile-safe capture options (avoid desktop-only constraints like systemAudio/surfaceSwitching)
+          await localParticipant.setScreenShareEnabled(true, {
+            audio: false,
+          });
+          toast.success("Sharing screen");
+        } catch (primaryErr: unknown) {
+          const primaryError = primaryErr as Error;
+          if (primaryError.name === "NotAllowedError" || primaryError.name === "AbortError") {
+            return;
+          }
+
+          // Fallback for strict mobile browsers: call getDisplayMedia directly and publish track
+          const stream = await navigator.mediaDevices.getDisplayMedia({
+            video: true,
+            audio: false,
+          });
+          const screenTrack = stream.getVideoTracks()[0];
+          if (!screenTrack) {
+            throw new Error("No screen video track returned");
+          }
+          screenTrack.addEventListener("ended", () => {
+            localParticipant.setScreenShareEnabled(false).catch(() => {});
+          });
+          await localParticipant.publishTrack(screenTrack, {
+            source: Track.Source.ScreenShare,
+            name: "screen_share",
+          });
+          toast.success("Sharing screen");
+        }
       } else {
         await localParticipant.setScreenShareEnabled(false);
+        // Ensure any fallback-published screen share track is also stopped
+        const existingPub = localParticipant.getTrackPublication(Track.Source.ScreenShare);
+        if (existingPub?.track) {
+          existingPub.track.stop();
+          await localParticipant.unpublishTrack(existingPub.track);
+        }
         toast("Screen sharing stopped");
       }
     } catch (err: unknown) {

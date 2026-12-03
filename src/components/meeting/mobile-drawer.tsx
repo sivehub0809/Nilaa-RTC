@@ -118,7 +118,10 @@ export function MobileDrawer({
 
                 <button
                   type="button"
-                  onClick={onToggleScreenShare}
+                  onClick={() => {
+                    onClose();
+                    onToggleScreenShare();
+                  }}
                   className={`w-full flex items-center justify-start gap-3 text-xs h-11 px-3.5 rounded-xl font-medium transition-all duration-150 cursor-pointer active:scale-95 ${
                     isScreenSharing
                       ? "bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-md shadow-blue-500/25"

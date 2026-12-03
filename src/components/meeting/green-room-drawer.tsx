@@ -401,8 +401,8 @@ export function GreenRoomDrawer({ isOpen, onClose, onProfileUpdated }: GreenRoom
     }
   };
 
-  // Save Settings
-  const handleSave = async () => {
+  // Save Settings (instant local persistence + background cloud sync so UI never lags)
+  const handleSave = () => {
     setSaving(true);
     try {
       const latestCached = getCachedUserSettings();
@@ -410,12 +410,16 @@ export function GreenRoomDrawer({ isOpen, onClose, onProfileUpdated }: GreenRoom
         ...settings,
         avatarUrl: settings.avatarUrl || latestCached.avatarUrl,
       };
-      await saveUserSettings(merged);
       if (typeof window !== "undefined") {
+        localStorage.setItem("nilaa_user_settings", JSON.stringify(merged));
         window.dispatchEvent(
           new CustomEvent("nilaa_profile_updated", { detail: merged })
         );
       }
+      // Sync to Supabase in the background without blocking the drawer close animation
+      saveUserSettings(merged).catch((err) => {
+        console.warn("Background settings sync warning:", err);
+      });
       onProfileUpdated?.();
       toast.success("Settings saved!");
       onClose();

@@ -4,7 +4,15 @@ import { useEffect, useRef } from "react";
 import { LocalVideoTrack, Track } from "livekit-client";
 import { useLocalParticipant } from "@livekit/components-react";
 import { getCachedUserSettings, UserSettings } from "./user-settings";
-import { toast } from "sonner";
+
+// Cache dynamically imported module so subsequent saves don't re-resolve it
+let trackProcessorsPromise: Promise<typeof import("@livekit/track-processors")> | null = null;
+function loadTrackProcessors() {
+  if (!trackProcessorsPromise) {
+    trackProcessorsPromise = import("@livekit/track-processors");
+  }
+  return trackProcessorsPromise;
+}
 
 /**
  * Hook to apply real-time background blur and virtual background
@@ -13,8 +21,10 @@ import { toast } from "sonner";
 export function useLiveBackgroundProcessor() {
   const { localParticipant, isCameraEnabled } = useLocalParticipant();
   const processorRef = useRef<any>(null);
+  const boundTrackRef = useRef<LocalVideoTrack | null>(null);
   const isInitializingRef = useRef(false);
   const currentModeRef = useRef<string>("disabled");
+  const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -27,6 +37,13 @@ export function useLiveBackgroundProcessor() {
       const cameraPub = localParticipant.getTrackPublication(Track.Source.Camera);
       const videoTrack = cameraPub?.videoTrack as LocalVideoTrack | undefined;
 
+      // If the underlying video track changed (e.g. camera toggled off/on), reset stale processor ref
+      if (videoTrack !== boundTrackRef.current) {
+        processorRef.current = null;
+        currentModeRef.current = "disabled";
+        boundTrackRef.current = videoTrack ?? null;
+      }
+
       // Determine desired effect
       const shouldBlur = !!settings.backgroundBlur && settings.selectedBackgroundIndex === -1;
       const selectedImg =
@@ -36,6 +53,18 @@ export function useLiveBackgroundProcessor() {
           ? settings.backgroundImages[settings.selectedBackgroundIndex]
           : null;
       const shouldVirtualBg = !shouldBlur && !!selectedImg;
+
+      const blurRadius = Math.max(1, Math.min(settings.blurLevel || 10, 30));
+      const desiredModeKey = shouldBlur
+        ? `blur-${blurRadius}`
+        : shouldVirtualBg
+        ? `virtual-${settings.selectedBackgroundIndex}-${selectedImg?.length ?? 0}`
+        : "disabled";
+
+      // Skip redundant work if the exact same mode is already active on this track
+      if (currentModeRef.current === desiredModeKey) {
+        return;
+      }
 
       // If neither is requested, turn off processor
       if (!shouldBlur && !shouldVirtualBg) {
@@ -59,37 +88,37 @@ export function useLiveBackgroundProcessor() {
         if (isInitializingRef.current) return;
         isInitializingRef.current = true;
 
-        // Dynamically import @livekit/track-processors to avoid SSR issues
-        const { BackgroundProcessor, supportsBackgroundProcessors } = await import(
-          "@livekit/track-processors"
-        );
+        const { BackgroundProcessor, supportsBackgroundProcessors } = await loadTrackProcessors();
 
         if (!supportsBackgroundProcessors()) {
           console.warn("Background processors not supported in this browser.");
-          isInitializingRef.current = false;
           return;
         }
 
-        const blurRadius = Math.max(1, Math.min(settings.blurLevel || 10, 30));
+        // Cap FPS slightly in Data Saver mode to keep devices cool and responsive
+        const maxFps = settings.dataSaverMode ? 18 : 24;
 
         if (!processorRef.current) {
-          // Initialize processor
           if (shouldBlur) {
             const processor = BackgroundProcessor({
               mode: "background-blur",
               blurRadius,
+              maxFps,
             });
             await videoTrack.setProcessor(processor);
             processorRef.current = processor;
-            currentModeRef.current = `blur-${blurRadius}`;
+            boundTrackRef.current = videoTrack;
+            currentModeRef.current = desiredModeKey;
           } else if (shouldVirtualBg && selectedImg) {
             const processor = BackgroundProcessor({
               mode: "virtual-background",
               imagePath: selectedImg,
+              maxFps,
             });
             await videoTrack.setProcessor(processor);
             processorRef.current = processor;
-            currentModeRef.current = `virtual-${settings.selectedBackgroundIndex}`;
+            boundTrackRef.current = videoTrack;
+            currentModeRef.current = desiredModeKey;
           }
         } else {
           // Switch existing processor on-the-fly without rebuilding WebRTC pipeline
@@ -98,13 +127,13 @@ export function useLiveBackgroundProcessor() {
               mode: "background-blur",
               blurRadius,
             });
-            currentModeRef.current = `blur-${blurRadius}`;
+            currentModeRef.current = desiredModeKey;
           } else if (shouldVirtualBg && selectedImg) {
             await processorRef.current.switchTo({
               mode: "virtual-background",
               imagePath: selectedImg,
             });
-            currentModeRef.current = `virtual-${settings.selectedBackgroundIndex}`;
+            currentModeRef.current = desiredModeKey;
           }
         }
       } catch (err: unknown) {
@@ -118,17 +147,21 @@ export function useLiveBackgroundProcessor() {
     const initialSettings = getCachedUserSettings();
     applyBackgroundSettings(initialSettings);
 
-    // Listen for setting changes
+    // Defer slightly on save so drawer close animation & preview cleanup finish without UI lag
     const handleProfileUpdate = (e: CustomEvent<UserSettings>) => {
-      if (e.detail) {
-        applyBackgroundSettings(e.detail);
-      }
+      if (!e.detail) return;
+      if (pendingTimerRef.current) clearTimeout(pendingTimerRef.current);
+      const nextSettings = e.detail;
+      pendingTimerRef.current = setTimeout(() => {
+        applyBackgroundSettings(nextSettings);
+      }, 120);
     };
 
     window.addEventListener("nilaa_profile_updated" as any, handleProfileUpdate);
 
     return () => {
       isMounted = false;
+      if (pendingTimerRef.current) clearTimeout(pendingTimerRef.current);
       window.removeEventListener("nilaa_profile_updated" as any, handleProfileUpdate);
     };
   }, [localParticipant, isCameraEnabled]);
