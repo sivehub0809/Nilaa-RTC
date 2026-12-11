@@ -1,9 +1,17 @@
 import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
+import { Noto_Sans_Khmer } from "next/font/google";
 import { Toaster } from "sonner";
 import { CookieBanner } from "@/components/ui/cookie-banner";
 import "@/styles/globals.css";
+
+const notoSansKhmer = Noto_Sans_Khmer({
+  subsets: ["khmer"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-noto-sans-khmer",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Nilaa RTC - Fast & Clear Video Meetings",
@@ -43,7 +51,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
+    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable} ${notoSansKhmer.variable}`}>
       <head>
         <script
           dangerouslySetInnerHTML={{

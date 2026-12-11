@@ -47,8 +47,8 @@ const config: Config = {
         preview: "24px",
       },
       fontFamily: {
-        sans: ["var(--font-geist-sans)", "system-ui", "-apple-system", "sans-serif"],
-        heading: ["var(--font-geist-sans)", "system-ui", "-apple-system", "sans-serif"],
+        sans: ["var(--font-geist-sans)", "var(--font-noto-sans-khmer)", "system-ui", "-apple-system", "sans-serif"],
+        heading: ["var(--font-geist-sans)", "var(--font-noto-sans-khmer)", "system-ui", "-apple-system", "sans-serif"],
         mono: ["var(--font-geist-mono)", "monospace"],
       },
       boxShadow: {

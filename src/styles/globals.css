@@ -5,16 +5,27 @@
 :root {
   --background: #FFFFFF;
   --foreground: #0F172A;
+  --nilaa-ink: #0F172A;
+  --nilaa-muted: #64748B;
+  --nilaa-primary: #2F7FCB;
+  --nilaa-primary-light: #4A9BE0;
+  --nilaa-sky-top: #6BA6E0;
+  --nilaa-sky-mid: #A8D2F7;
+  --nilaa-cream: #FDF3E3;
 }
 
 * {
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 html, body {
   background-color: #FFFFFF;
   color: #0F172A;
-  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-geist-sans), var(--font-noto-sans-khmer), system-ui, -apple-system, sans-serif;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -37,8 +48,50 @@ button, a, input, select, textarea, [role="button"] {
 
 /* Headings font */
 h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-geist-sans), var(--font-noto-sans-khmer), system-ui, -apple-system, sans-serif;
   letter-spacing: -0.02em;
+}
+
+/* Khmer typography: taller line-height and zero letter-spacing so Khmer glyphs never clip */
+[lang="km"],
+[lang="km"] h1,
+[lang="km"] h2,
+[lang="km"] h3,
+[lang="km"] h4,
+[lang="km"] h5,
+[lang="km"] h6,
+.font-khmer {
+  font-family: var(--font-geist-sans), var(--font-noto-sans-khmer), system-ui, sans-serif;
+  letter-spacing: 0 !important;
+  line-height: 1.75;
+}
+
+/* Gentle float animation for demo frame & waveform bars */
+@keyframes nilaaFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.nilaa-float {
+  animation: nilaaFloat 6s ease-in-out infinite;
+}
+
+@keyframes nilaaWave {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.nilaa-wave-bar {
+  animation: nilaaWave 1.2s ease-in-out infinite;
+  transform-origin: center;
 }
 
 /* Custom scrollbars */
